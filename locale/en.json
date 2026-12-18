@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Deep Dive voice control",
+    "description": "Voice-controlled computer use for DeepSeek Harness. Open the Deep Dive panel in the Web sidebar to check the Computer Use and Voice Input readiness and to start a new Deep Dive session. In any ordinary conversation, use the Deep Dive voice bar above the message composer: Start listening turns on hands-free capture, when each spoken utterance is transcribed after a pause, and Record captures one utterance. Say stop or click Stop task to cancel. Requires the Computer Use switch with macOS Accessibility and Screen Recording permission for its helper, plus a ready Voice Input speech provider; this plugin never enables Computer Use for you. The bundle also adds a Deep Dive agent preset with a lean desktop-operator prompt. Speech is transcribed to text and sent as a Session user message; this is transcript-driven Computer Use, not continuous video or audio-token streaming, and audio follows the configured speech provider's privacy terms. Voice capture belongs to the open conversation: navigating away or closing the page stops it, and there is no global hotkey or standalone menu-bar app."
+  }
+}
