@@ -16,6 +16,7 @@ Or install the bundle from a shell:
 
 ```sh
 dsh plugin --profile desktop add github:aizhuyu/deep-dive
+dsh plugin --profile web add github:aizhuyu/deep-dive
 ```
 
 Then enable **Deep Dive** on the Plugins page. The bundle ships plain JavaScript and needs no build step.
@@ -32,6 +33,12 @@ This repository publishes a format-1 DSH plugin index at:
 In DeepSeek Harness, open **Plugins → Discover → Add index source** and paste either URL. The index has a version entry for v0.2.0 whose source is this repository pinned to the `v0.2.0` commit (installing from the index does not require cloning it yourself).
 
 DSH has no official third-party plugin marketplace in this version: plugin indexes are self-hosted. This repository's index is the discovery path, alongside the GitHub topic `dsh-plugin`.
+
+## Community listings
+
+This repository has the GitHub topic `dsh-plugin`, so community DSH plugin directories can discover it. It is submitted to the community [DSH Plugin](https://dsh-plugin.org/) directory; listings are community-maintained and are not affiliated with DeepSeek.
+
+本项目授权 [DSH Plugin](https://dsh-plugin.org/) 收录本仓库，并在该站展示插件信息。
 
 ## Requirements
 
