@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "title": {
+    "en": "Deep Dive",
+    "zh": "Deep Dive"
+  },
+  "description": {
+    "en": "Voice-first Computer Use for DeepSeek Harness",
+    "zh": "DeepSeek Harness 的语音电脑操作插件"
+  },
+  "plugins": [
+    {
+      "name": "@local/dsh-skydive-voice",
+      "title": {
+        "en": "Deep Dive",
+        "zh": "Deep Dive"
+      },
+      "description": {
+        "en": "Voice-first Computer Use for DeepSeek Harness. Speak a command; DSH transcribes it and the agent operates your desktop. Includes the Deep Dive voice bar, sidebar panel and agent preset.",
+        "zh": "DeepSeek Harness 的语音电脑操作插件：说一句话，DSH 转写后由智能体通过 Computer Use 看屏幕并操作应用。"
+      },
+      "icon": "icon.svg",
+      "author": "aizhuyu",
+      "homepage": "https://github.com/aizhuyu/deep-dive#readme",
+      "repository": {
+        "url": "https://github.com/aizhuyu/deep-dive"
+      },
+      "versions": [
+        {
+          "version": "0.2.0",
+          "publishTimestamp": 1797613018,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/aizhuyu/deep-dive",
+            "commit": "53ee714cacb893f54ef1101dc00a5053591fa174"
+          },
+          "engines": {
+            "dsh": "^0.3.0-rc.2"
+          }
+        }
+      ]
+    }
+  ]
+}
