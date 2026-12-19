@@ -4,6 +4,18 @@ Deep Dive is a voice-first Computer Use plugin for DeepSeek Harness. It adds a *
 
 This is an original DSH integration inspired by [OpenAI Skydive](https://openai.com/index/meet-skydive/); it is not affiliated with OpenAI. It is **transcript-driven Computer Use**, not OpenAI's continuous desktop-video or raw audio-token stream. No OpenAI or [Freefall](https://github.com/walidboulanouar/freefall) code is included.
 
+![Deep Dive setup panel](docs/screenshot.png)
+
+![Deep Dive voice bar above the message composer](docs/voice-bar.png)
+
+## Highlights
+
+- **Voice-first Computer Use.** Speak a command; the built-in Voice Input transcription becomes a normal Session message and the agent looks at and operates your desktop with Computer Use.
+- **Deep Dive panel** in the Web sidebar checks Computer Use and Voice Input readiness and starts a Session with the Deep Dive preset.
+- **Deep Dive voice bar** above the message composer: hands-free continuous listening, single-shot recording, and one-click stop.
+- **Lean Deep Dive preset** for voice-operator sessions.
+- **Uses the existing DSH seams**: Voice Input, Session prompt/cancel, and Computer Use. No new host service, model tool, or audio store.
+
 ## Install from GitHub
 
 In DeepSeek Harness, open **Plugins** → **+ 添加插件** → **安装第三方插件** and enter the Git repository address:
