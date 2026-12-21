@@ -10,7 +10,7 @@
   },
   "plugins": [
     {
-      "name": "@local/dsh-skydive-voice",
+      "name": "@pandzay/deep-dive",
       "title": {
         "en": "Deep Dive",
         "zh": "Deep Dive"
@@ -28,11 +28,10 @@
       "versions": [
         {
           "version": "0.2.0",
-          "publishTimestamp": 1797613018,
+          "publishTimestamp": 1797819527,
           "source": {
-            "type": "git",
-            "url": "https://github.com/aizhuyu/deep-dive",
-            "commit": "53ee714cacb893f54ef1101dc00a5053591fa174"
+            "type": "npm",
+            "registry": "https://registry.npmjs.org"
           },
           "engines": {
             "dsh": "^0.3.0-rc.2"

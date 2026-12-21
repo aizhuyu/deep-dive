@@ -1,6 +1,6 @@
 - insert:
     - id: skydive-voice
-      name: '@local/dsh-skydive-voice'
+      name: '@pandzay/deep-dive'
     - id: preset-skydive
       name: '@deepseek-ai/dsh-agent-preset'
       config:

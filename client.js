@@ -8,7 +8,7 @@
  */
 
 window.__ModuleLoader__.load({
-  id: '@local/dsh-skydive-voice',
+  id: '@pandzay/deep-dive',
   factory(require) {
     const React = require('react')
     const h = React.createElement

@@ -18,6 +18,19 @@ This is an original DSH integration inspired by [OpenAI Skydive](https://openai.
 - **Lean Deep Dive preset** for voice-operator sessions.
 - **Uses the existing DSH seams**: Voice Input, Session prompt/cancel, and Computer Use. No new host service, model tool, or audio store.
 
+## Install from npm
+
+Package: [@pandzay/deep-dive](https://www.npmjs.com/package/@pandzay/deep-dive)
+
+Or install the bundle from a shell:
+
+```sh
+dsh plugin --profile desktop add @pandzay/deep-dive
+dsh plugin --profile web add @pandzay/deep-dive
+```
+
+In DeepSeek Harness, open **Plugins** → **+ 添加插件** → **安装第三方插件** and enter `@pandzay/deep-dive`.
+
 ## Install from GitHub
 
 In DeepSeek Harness, open **Plugins** → **+ 添加插件** → **安装第三方插件** and enter the Git repository address:
@@ -44,7 +57,7 @@ This repository publishes a format-1 DSH plugin index at:
 - GitHub Pages: `https://aizhuyu.github.io/deep-dive/index.json`
 - Raw fallback: `https://raw.githubusercontent.com/aizhuyu/deep-dive/main/index.json`
 
-In DeepSeek Harness, open **Plugins → Discover → Add index source** and paste either URL. The index has a version entry for v0.2.0 whose source is this repository pinned to the `v0.2.0` commit (installing from the index does not require cloning it yourself).
+In DeepSeek Harness, open **Plugins → Discover → Add index source** and paste either URL. The index lists v0.2.0 from npm: `@pandzay/deep-dive@0.2.0` (registry: `https://registry.npmjs.org`). The GitHub install below remains available.
 
 DSH has no official third-party plugin marketplace in this version: plugin indexes are self-hosted. This repository's index is the discovery path, alongside the GitHub topic `dsh-plugin`.
 
