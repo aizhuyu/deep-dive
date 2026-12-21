@@ -1,5 +1,7 @@
 # Deep Dive
 
+[![Awesome DSH Plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com)
+
 Deep Dive is a voice-first Computer Use plugin for DeepSeek Harness. It adds a **Deep Dive** panel in the Web sidebar and a **Deep Dive voice** bar above the message composer. The browser captures speech, the profile's existing Voice Input stack turns each utterance into text, and the transcript is sent to the current Session as a normal user command. The agent then uses the built-in Computer Use stack to look at and operate apps. A lean `skydive` agent preset is installed as well.
 
 This is an original DSH integration inspired by [OpenAI Skydive](https://openai.com/index/meet-skydive/); it is not affiliated with OpenAI. It is **transcript-driven Computer Use**, not OpenAI's continuous desktop-video or raw audio-token stream. No OpenAI or [Freefall](https://github.com/walidboulanouar/freefall) code is included.
@@ -48,7 +50,7 @@ DSH has no official third-party plugin marketplace in this version: plugin index
 
 ## Community listings
 
-This repository has the GitHub topic `dsh-plugin`, so community DSH plugin directories can discover it. It is submitted to the community [DSH Plugin](https://dsh-plugin.org/) directory; listings are community-maintained and are not affiliated with DeepSeek.
+This repository is listed in the community [DSH Plugin](https://dsh-plugin.org/zh/plugins/aizhuyu/deep-dive) directory and in [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) (PR #24807). Listings are community-maintained and are not affiliated with DeepSeek.
 
 本项目授权 [DSH Plugin](https://dsh-plugin.org/) 收录本仓库，并在该站展示插件信息。
 
