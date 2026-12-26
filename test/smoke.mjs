@@ -30,6 +30,7 @@ function makeContext({ cuaEnabled }) {
   let dictionaries = null
   const state = { cuaEnabled }
   const registrations = []
+  let shortcuts = null
   const navigation = { openItem: (id) => events.push(['openItem', id]), openBundle: (id) => events.push(['openBundle', id]) }
   const catalog = {
     selection: { providerId: 'deepseek-asr', language: 'auto', mode: 'auto' },
@@ -59,6 +60,12 @@ function makeContext({ cuaEnabled }) {
           effect: (fn) => { const dispose = fn(); return typeof dispose === 'function' ? dispose : () => {} },
         })
       }
+      if (names.includes('shortcuts')) {
+        callback({
+          effect: (fn) => { const dispose = fn(); return typeof dispose === 'function' ? dispose : () => {} },
+          shortcuts: { register: (command) => { shortcuts = command; return () => {} } },
+        })
+      }
       return { dispose: async () => {} }
     },
     get: (name) => (name === 'pluginNavigation' ? navigation : undefined),
@@ -78,7 +85,7 @@ function makeContext({ cuaEnabled }) {
     remote,
     uiWorkspace: { startSession: (...args) => events.push(['startSession', ...args]) },
   }
-  return { ctx, state, registrations, events, getT: () => ctx.locale.bind() }
+  return { ctx, state, registrations, events, getShortcut: () => shortcuts, getT: () => ctx.locale.bind() }
 }
 
 function tag(type) {
@@ -116,7 +123,53 @@ const plugin = loaded.value.factory((name) => {
 })
 assert.deepEqual([...plugin.inject], ['slots', 'locale', 'remote', 'remote.session', 'configForms', 'uiWorkspace'])
 
-const { ctx, state, registrations, events } = makeContext({ cuaEnabled: true })
+const { isStopPhrase, spokenText, splitSpokenText, assistantTextFromRecord, lastAssistantText, promptContentWithImage, voicePromptContent, speechLanguage, ContinuousCapture } = plugin.__test
+assert.equal(isStopPhrase('停'), true)
+assert.equal(isStopPhrase('请停一下'), true)
+assert.equal(isStopPhrase('停一下好吗'), true)
+assert.equal(isStopPhrase('please stop'), true)
+assert.equal(isStopPhrase('stop please'), true)
+assert.equal(isStopPhrase('停止按钮在哪里'), false)
+assert.equal(isStopPhrase('打开设置'), false)
+assert.equal(isStopPhrase(''), false)
+let bargeEvents = 0
+const bargeCapture = new ContinuousCapture({ onBargeIn: () => { bargeEvents += 1 } })
+bargeCapture.analyser = { getFloatTimeDomainData(samples) { samples.fill(0.2) } }
+bargeCapture.samples = new Float32Array(16)
+bargeCapture.paused = true
+for (let i = 0; i < 4; i += 1) bargeCapture.tick()
+assert.equal(bargeEvents, 1)
+bargeCapture.disposed = true
+assert.equal(new ContinuousCapture({ silenceEndMs: 350 }).silenceEndMs, 350)
+assert.ok(!spokenText('说明\n\x60\x60\x60js\nconsole.log(1)\n\x60\x60\x60\n打开 Safari').includes('console.log'))
+assert.ok(spokenText('**你好**').includes('你好'))
+assert.deepEqual(JSON.parse(JSON.stringify(splitSpokenText('第一句。第二句！Third?'))), ['第一句。', '第二句！', 'Third?'])
+assert.equal(speechLanguage('请打开设置'), 'zh-CN')
+assert.equal(promptContentWithImage('hello', null).length, 1)
+const imageContent = promptContentWithImage('look', { mediaType: 'image/png', data: 'AAAA', name: 'shot.png' })
+assert.equal(imageContent.length, 2)
+assert.equal(imageContent[1].type, 'image')
+assert.equal(imageContent[1].mediaType, 'image/png')
+const assembled = voicePromptContent('look', null, { mediaType: 'image/png', data: 'BBBB', name: 'live-screen.png' })
+assert.equal(assembled.length, 2)
+assert.equal(assembled[1].data, 'BBBB')
+const multi = voicePromptContent('look', null, [
+  { mediaType: 'image/png', data: 'B1', name: 'deep-dive-screen' },
+  { mediaType: 'image/jpeg', data: 'B2', name: 'deep-dive-screen' },
+])
+assert.equal(multi.length, 3)
+assert.equal(JSON.stringify(multi.slice(1).map((part) => part.data)), JSON.stringify(['B1', 'B2']))
+assert.equal(assistantTextFromRecord({
+  type: 'assistant/message', seq: 4, data: { message: { content: [
+    { type: 'reasoning', text: 'thinking' }, { type: 'text', text: '最终回复' },
+  ] } },
+}), '最终回复')
+assert.equal(lastAssistantText([
+  { type: 'event', event: { type: 'assistant/message', seq: 7, data: { message: { content: [{ type: 'text', text: '新的' }] } } } },
+  { type: 'event', event: { type: 'assistant/message', seq: 5, data: { message: { content: [{ type: 'text', text: '旧的' }] } } } },
+]), '新的')
+
+const { ctx, state, registrations, events, getShortcut } = makeContext({ cuaEnabled: true })
 plugin.apply(ctx)
 await new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -129,6 +182,12 @@ assert.equal(sidebar.options.id, 'skydive-voice')
 assert.equal(main.options.key, 'skydive-voice')
 assert.equal(dock.options.id, 'skydive-voice')
 assert.equal(sidebar.options.label(), 'Deep Dive')
+
+const shortcut = getShortcut()
+assert.ok(shortcut)
+assert.equal(shortcut.id, 'deep-dive.toggle-listening')
+assert.deepEqual(JSON.parse(JSON.stringify(shortcut.defaults['desktop:macos'])), { code: 'Space', modifiers: ['alt', 'shift'] })
+assert.equal(shortcut.resolve().status, 'blocked')
 
 const sidebarElement = sidebar.component({ size: 18 })
 assert.equal(sidebarElement.type, 'svg')
@@ -164,6 +223,19 @@ const sessionState = { running: false, subagent: null, removed: false }
 const useSession = (selector) => selector(sessionState)
 const dockWrapper = dock.component({ t: tt, sessionId: 's1', useSession })
 assert.equal(tag(dockWrapper.type), 'SkydiveVoiceDock')
+assert.equal(typeof dockWrapper.props.waitReply, 'function')
+assert.equal(typeof dockWrapper.props.sessionState, 'function')
+assert.equal(typeof dockWrapper.props.registerVoiceControl, 'function')
+let shortcutToggles = 0
+const disposeVoiceControl = dockWrapper.props.registerVoiceControl({
+  toggle: () => { shortcutToggles += 1 },
+  isReady: () => true,
+})
+assert.equal(shortcut.resolve().status, 'handled')
+shortcut.resolve().run()
+assert.equal(shortcutToggles, 1)
+disposeVoiceControl()
+assert.equal(shortcut.resolve().status, 'blocked')
 const dockElement = dockWrapper.type(dockWrapper.props)
 assert.equal(tag(dockElement.type), 'SkydiveVoiceBar')
 const barElement = dockElement.type(dockElement.props)

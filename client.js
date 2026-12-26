@@ -22,10 +22,20 @@ window.__ModuleLoader__.load({
     const MAX_RECORD_MS = 30000
     const MAX_SEGMENT_MS = 20000
     const MAX_NO_SPEECH_MS = 8000
-    const SILENCE_END_MS = 650
-    const VAD_POLL_MS = 60
+    const SILENCE_END_MS = 500
+    const VAD_POLL_MS = 50
     const CONTINUOUS = 'continuous'
     const SINGLE = 'single'
+    const REPLY_PREF_KEY = 'dsh.deepDive.replyVoice'
+    const ENDPOINT_PREF_KEY = 'dsh.deepDive.endpointMs'
+    const BARGE_IN_PREF_KEY = 'dsh.deepDive.bargeIn'
+    const SCREEN_FPS_CHOICES = [2, 5]
+    const SCREEN_FPS_PREF_KEY = 'dsh.deepDive.screenFps'
+    const DEFAULT_SCREEN_FPS = 2
+    const SCREEN_SAMPLE_LIMIT = 4
+    const PREVIEW_INTERVAL_MS = 1500
+    const LIVE_CAPTIONS_PREF_KEY = 'dsh.deepDive.liveCaptions'
+    const ENDPOINT_CHOICES = [350, 500, 800, 1200]
 
     const EN = {
       panel: 'Deep Dive',
@@ -42,6 +52,33 @@ window.__ModuleLoader__.load({
       'bar.stopListening': 'Stop listening',
       'bar.stopRecord': 'Stop and send',
       'bar.stopTask': 'Stop task',
+      'bar.stopSpeaking': 'Stop speaking',
+      'bar.options': 'Voice options',
+      'bar.options.endpoint': 'End of speech',
+      'bar.options.endpoint.ms': '{ms} ms',
+      'bar.options.bargeIn': 'Voice barge-in',
+      'bar.options.liveCaptions': 'Live captions',
+      'bar.options.screenFps': 'Screen sampling',
+      'bar.options.screenFps.value': '{fps} fps',
+      'bar.preview': 'Hearing: {text}',
+      'bar.screen.attach': 'Attach screenshot',
+      'bar.screen.attached': 'Screenshot attached',
+      'bar.screen.busy': 'Reading clipboard…',
+      'bar.screen.clear': 'Remove screenshot',
+      'bar.screen.hint': 'First put a screenshot on the clipboard (macOS: Control+Shift+Command+4), then click to attach it to your next voice command.',
+      'bar.screen.empty': 'The clipboard does not contain an image.',
+      'bar.screen.error': 'Could not read the clipboard screenshot: {message}',
+      'bar.screen.tooLarge': 'The screenshot is too large (max 6 MB).',
+      'bar.live.start': 'Share screen',
+      'bar.live.stop': 'Stop screen',
+      'bar.live.on': 'Screen live',
+      'bar.live.hint': 'Share the primary screen. The latest frame is attached to each voice command as a screenshot. Requires DSH Desktop.',
+      'bar.live.unavailable': 'Screen capture is unavailable in this environment.',
+      'bar.live.error': 'Screen capture failed: {message}',
+      'prompt.screenNote': 'The attached images are {count} recent frames sampled from the active screen stream, oldest first. Use them to ground your action in what is currently on screen.',
+      'bar.reply.on': 'Replies aloud: on',
+      'bar.reply.off': 'Replies aloud: off',
+      'bar.reply.hint': 'Speak the assistant reply with the browser voice after each turn, then resume listening.',
       'bar.status.idle': 'Ready for a voice command',
       'bar.status.requesting': 'Requesting microphone…',
       'bar.status.listening': 'Listening — say “stop” to cancel the task',
@@ -50,6 +87,7 @@ window.__ModuleLoader__.load({
       'bar.status.sending': 'Sending…',
       'bar.status.sent': 'Sent',
       'bar.status.stopped': 'Task stopped',
+      'bar.status.speaking': 'Speaking the reply…',
       'bar.cuaOff': 'Computer Use is off. Enable it in Plugins > Computer use and grant its permissions.',
       'bar.cuaAction': 'Open settings',
       'bar.voiceOff': 'Voice Input is unavailable. Enable its bundle in Plugins.',
@@ -72,7 +110,7 @@ window.__ModuleLoader__.load({
       'bar.error.prompt': 'Could not send the command: {message}',
       'bar.error.stop': 'Could not stop the task: {message}',
       'prompt.prefix': '[Deep Dive voice command]',
-      'prompt.footer': 'Act on this now using Computer Use when needed. Verify the result, keep the reply brief, and ask before destructive or irreversible actions.',
+      'prompt.footer': 'Act on this now using Computer Use when needed. Verify the result, keep the reply brief, and ask before destructive or irreversible actions. Your final message may be read aloud: use short plain sentences and avoid tables or code blocks.',
       'setup.cua.title': 'Computer Use',
       'setup.cua.ready': 'Computer Use is enabled.',
       'setup.cua.off': 'Computer Use is off. Turn it on and grant macOS Accessibility and Screen Recording to its helper.',
@@ -95,6 +133,12 @@ window.__ModuleLoader__.load({
       'setup.steps.modes': 'Hands-free keeps listening and sends each utterance after a short pause; Single records and sends one utterance.',
       'setup.steps.stop': 'Say “stop” or “停” to cancel the current task. Stop listening stops capture; Stop task cancels the agent.',
       'setup.steps.keep': 'Keep this DSH window open and this conversation visible. Navigating away or closing the page stops capture.',
+      'setup.steps.reply': 'With Replies aloud on, Deep Dive speaks the final reply, pauses the microphone while talking, and resumes listening afterwards. Speaking loudly while it reads cancels playback and returns to listening (barge-in).',
+      'setup.steps.hotkey': 'Option+Shift+Space (Alt+Shift+Space on Windows/Linux) toggles listening while DSH has focus. Search “Deep Dive” in Settings → Shortcuts to find or change it.',
+      'setup.steps.screenshot': 'Put a screenshot on the clipboard and use Attach screenshot in the voice bar to send it with your next voice command. This is a manual snapshot, not continuous screen video.',
+      'shortcut.toggle': 'Deep Dive: toggle listening',
+      'shortcut.unavailable': 'Open a conversation with the Deep Dive voice bar first',
+      'shortcut.notReady': 'Deep Dive voice is not ready yet',
       'setup.limits.title': 'Limits',
       'setup.limits.video': 'This is transcript-driven Computer Use, not a continuous 30 fps desktop video feed or raw audio-token stream. The agent reads the screen on demand.',
       'setup.limits.permissions': 'Computer Use can control apps. Its helper requires macOS Accessibility and Screen Recording permissions; manage them in Computer Use settings.',
@@ -117,6 +161,33 @@ window.__ModuleLoader__.load({
       'bar.stopListening': '停止聆听',
       'bar.stopRecord': '停止并发送',
       'bar.stopTask': '停止任务',
+      'bar.stopSpeaking': '停止播报',
+      'bar.options': '语音选项',
+      'bar.options.endpoint': '静音判定',
+      'bar.options.endpoint.ms': '{ms} 毫秒',
+      'bar.options.bargeIn': '语音打断',
+      'bar.options.liveCaptions': '实时字幕',
+      'bar.options.screenFps': '屏幕采样',
+      'bar.options.screenFps.value': '{fps} 帧/秒',
+      'bar.preview': '听到：{text}',
+      'bar.screen.attach': '附上截图',
+      'bar.screen.attached': '已附截图',
+      'bar.screen.busy': '正在读取剪贴板…',
+      'bar.screen.clear': '移除截图',
+      'bar.screen.hint': '先把截图放到剪贴板（macOS：Control+Shift+Command+4），再点此按钮，把图片附到下一条语音指令里。',
+      'bar.screen.empty': '剪贴板里没有图片。',
+      'bar.screen.error': '无法读取剪贴板截图：{message}',
+      'bar.screen.tooLarge': '截图太大（上限 6 MB）。',
+      'bar.live.start': '共享屏幕',
+      'bar.live.stop': '停止共享',
+      'bar.live.on': '屏幕共享中',
+      'bar.live.hint': '共享主屏幕，把最新一帧作为截图随每条语音指令发送。需要 DSH Desktop。',
+      'bar.live.unavailable': '当前环境无法进行屏幕捕获。',
+      'bar.live.error': '屏幕捕获失败：{message}',
+      'prompt.screenNote': '附图是当前屏幕流最近 {count} 帧的采样（由旧到新），请据此了解屏幕上正在显示的内容后再操作。',
+      'bar.reply.on': '语音回复：开',
+      'bar.reply.off': '语音回复：关',
+      'bar.reply.hint': '每轮结束后用浏览器语音播报助手的最终回复，播报时暂停麦克风，结束后继续聆听。',
       'bar.status.idle': '可以开始语音控制',
       'bar.status.requesting': '正在请求麦克风…',
       'bar.status.listening': '正在聆听，说“停”可中止当前任务',
@@ -125,6 +196,7 @@ window.__ModuleLoader__.load({
       'bar.status.sending': '正在发送…',
       'bar.status.sent': '已发送',
       'bar.status.stopped': '任务已停止',
+      'bar.status.speaking': '正在播报回复…',
       'bar.cuaOff': 'Computer Use 未开启。请在“插件”中打开 Computer use，并按系统提示授权。',
       'bar.cuaAction': '打开设置',
       'bar.voiceOff': '语音输入不可用。请在“插件”中启用 Voice Input。',
@@ -147,7 +219,7 @@ window.__ModuleLoader__.load({
       'bar.error.prompt': '发送指令失败：{message}',
       'bar.error.stop': '停止任务失败：{message}',
       'prompt.prefix': '[Deep Dive 语音指令]',
-      'prompt.footer': '请立即使用 Computer Use 执行这条指令。先查看当前屏幕状态，操作后验证结果；回复保持简短；破坏性或不可逆操作请先询问。',
+      'prompt.footer': '请立即使用 Computer Use 执行这条指令。先查看当前屏幕状态，操作后验证结果；回复保持简短；破坏性或不可逆操作请先询问。你的最终回复可能会被语音朗读：请用简短的纯文本句子，避免表格和代码块。',
       'setup.cua.title': 'Computer Use',
       'setup.cua.ready': 'Computer Use 已开启。',
       'setup.cua.off': 'Computer Use 未开启。请打开开关，并为它的助手授予 macOS“辅助功能”和“屏幕录制”权限。',
@@ -170,6 +242,12 @@ window.__ModuleLoader__.load({
       'setup.steps.modes': '“连续聆听”会持续收音，每段话说完停顿一下就会自动发送；“单次”录制一段，点击“停止并发送”后发送。',
       'setup.steps.stop': '说“停”或“stop”可中止当前任务。“停止聆听”只关闭采集；“停止任务”会中止智能体。',
       'setup.steps.keep': '请保持 DSH 窗口打开，并停留在目标会话。切换页面或关闭页面会停止采集。',
+      'setup.steps.reply': '打开“语音回复”后，Deep Dive 会朗读最终回复；播报期间会暂停麦克风，结束后自动恢复聆听。播报时大声说话可打断朗读并回到聆听。',
+      'setup.steps.hotkey': 'DSH 获得焦点时，Option+Shift+Space（Windows/Linux 为 Alt+Shift+Space）可开始或停止聆听。可在“设置 → 快捷键”中搜索 Deep Dive 查看或修改。',
+      'setup.steps.screenshot': '把截图放到剪贴板后，点击语音条上的“附上截图”，它就会随下一条语音指令一起发送。这是手动快照，不是持续屏幕视频。',
+      'shortcut.toggle': 'Deep Dive：开始/停止聆听',
+      'shortcut.unavailable': '请先打开带 Deep Dive 语音条的会话',
+      'shortcut.notReady': 'Deep Dive 语音尚未就绪',
       'setup.limits.title': '边界说明',
       'setup.limits.video': '这不是 30 FPS 的持续桌面视频推流或原始音频 Token 流；语音会先转成文字，智能体再按需通过 Computer Use 读取屏幕。',
       'setup.limits.permissions': 'Computer Use 可以控制应用，其助手需要 macOS“辅助功能”和“屏幕录制”权限；请在 Computer Use 设置中管理。',
@@ -229,6 +307,10 @@ window.__ModuleLoader__.load({
 .skydive-voice-warning-text { flex: 1; min-width: 170px; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
 .skydive-voice-last { color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .skydive-voice-error { color: var(--dsw-alias-state-error-primary); font-size: 11px; line-height: 16px; overflow-wrap: anywhere; }
+.skydive-voice-options { color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 16px; }
+.skydive-voice-options > summary { cursor: pointer; width: fit-content; }
+.skydive-voice-options-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-top: 4px; }
+.skydive-voice-options-row select, .skydive-voice-options-row input { font: inherit; color: inherit; }
 @media (max-width: 680px) {
   .skydive-page { padding-left: 16px; padding-right: 16px; }
   .skydive-grid { grid-template-columns: minmax(0, 1fr); }
@@ -266,6 +348,136 @@ window.__ModuleLoader__.load({
       return 'Unknown error'
     }
 
+    function readStoredFlag(key, fallback) {
+      try {
+        if (typeof window === 'undefined' || !window.localStorage) return fallback
+        const raw = window.localStorage.getItem(key)
+        if (raw === '1' || raw === 'true') return true
+        if (raw === '0' || raw === 'false') return false
+      } catch { /* localStorage is optional */ }
+      return fallback
+    }
+
+    function writeStoredFlag(key, value) {
+      try {
+        if (typeof window !== 'undefined' && window.localStorage) window.localStorage.setItem(key, value ? '1' : '0')
+      } catch { /* localStorage is optional */ }
+    }
+
+    function readStoredScreenFps() {
+      try {
+        if (typeof window === 'undefined' || !window.localStorage) return DEFAULT_SCREEN_FPS
+        const value = Number(window.localStorage.getItem(SCREEN_FPS_PREF_KEY))
+        if (SCREEN_FPS_CHOICES.includes(value)) return value
+      } catch { /* localStorage is optional */ }
+      return DEFAULT_SCREEN_FPS
+    }
+
+    function readStoredEndpoint() {
+      try {
+        if (typeof window === 'undefined' || !window.localStorage) return SILENCE_END_MS
+        const value = Number(window.localStorage.getItem(ENDPOINT_PREF_KEY))
+        if (ENDPOINT_CHOICES.includes(value)) return value
+      } catch { /* localStorage is optional */ }
+      return SILENCE_END_MS
+    }
+
+    function recordEventOf(record) {
+      return record && record.type === 'event' && record.event ? record.event : record
+    }
+
+    function recordSeqOf(record) {
+      const event = recordEventOf(record)
+      return event && typeof event.seq === 'number' ? event.seq : 0
+    }
+
+    function assistantTextFromRecord(record) {
+      const event = recordEventOf(record)
+      if (!event || event.type !== 'assistant/message') return ''
+      const message = event.data && event.data.message
+      const content = message && message.content
+      if (typeof content === 'string') return content.trim()
+      if (!Array.isArray(content)) return ''
+      const parts = []
+      for (const block of content) {
+        if (block && block.type === 'text' && typeof block.text === 'string') parts.push(block.text)
+      }
+      return parts.join('\n').trim()
+    }
+
+    function lastAssistantText(records) {
+      if (!Array.isArray(records)) return ''
+      const ordered = [...records].sort((a, b) => recordSeqOf(b) - recordSeqOf(a))
+      for (const record of ordered) {
+        const text = assistantTextFromRecord(record)
+        if (text) return text
+      }
+      return ''
+    }
+
+    function promptContentWithImage(text, image) {
+      const content = [{ type: 'text', text }]
+      if (image && typeof image.data === 'string' && image.data !== '' && typeof image.mediaType === 'string') {
+        content.push({ type: 'image', mediaType: image.mediaType, data: image.data, ...(image.name ? { name: image.name } : {}) })
+      }
+      return content
+    }
+
+    function voicePromptContent(text, attachedImage, screenFrames) {
+      const content = promptContentWithImage(text, attachedImage)
+      const frames = Array.isArray(screenFrames) ? screenFrames : (screenFrames ? [screenFrames] : [])
+      for (const frame of frames) {
+        if (frame && typeof frame.data === 'string' && frame.data !== '' && typeof frame.mediaType === 'string') {
+          content.push({ type: 'image', mediaType: frame.mediaType, data: frame.data, ...(frame.name ? { name: frame.name } : {}) })
+        }
+      }
+      return content
+    }
+
+    function spokenText(text) {
+      let value = String(text || '')
+      value = value.replace(/\x60\x60\x60[\s\S]*?\x60\x60\x60/g, ' ')
+      value = value.replace(/\x60([^\x60]+)\x60/g, '$1')
+      value = value.replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+      value = value.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      value = value.replace(/https?:\/\/[^\s)]+/g, ' ')
+      value = value.replace(/[*_#>|]+/g, ' ')
+      value = value.replace(/\s+/g, ' ').trim()
+      if (value.length > 1800) value = value.slice(0, 1800) + ' …'
+      return value
+    }
+
+    function splitSpokenText(text) {
+      const cleaned = spokenText(text)
+      if (cleaned === '') return []
+      const sentences = cleaned.match(/[^。！？!?]+[。！？!?]*/g) || [cleaned]
+      const chunks = []
+      for (const sentence of sentences) {
+        let part = sentence.trim()
+        while (part.length > 160) {
+          let cut = Math.max(part.lastIndexOf('，', 150), part.lastIndexOf(',', 150), part.lastIndexOf(' ', 150), part.lastIndexOf('；', 150), part.lastIndexOf(';', 150))
+          if (cut < 40) cut = 150
+          chunks.push(part.slice(0, cut + 1).trim())
+          part = part.slice(cut + 1).trim()
+        }
+        if (part) chunks.push(part)
+      }
+      return chunks.filter(Boolean)
+    }
+
+    function speechOutput() {
+      if (typeof window === 'undefined') return null
+      if (!window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== 'function') return null
+      return window.speechSynthesis
+    }
+
+    function speechLanguage(text) {
+      const docLang = typeof document !== 'undefined' && document.documentElement ? document.documentElement.lang : ''
+      if (/^zh/i.test(docLang) || /[\u3400-\u9fff]/.test(text)) return 'zh-CN'
+      if (/^ja/i.test(docLang)) return 'ja-JP'
+      return 'en-US'
+    }
+
     function makeRequestId() {
       const cryptoApi = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined
       if (cryptoApi && typeof cryptoApi.randomUUID === 'function') return cryptoApi.randomUUID()
@@ -288,13 +500,38 @@ window.__ModuleLoader__.load({
 
     const STOP_PHRASES = new Set([
       '停', '停一下', '停下来', '停停', '停停停', '停止', '停止操作', '暂停', '别动', '不要动',
-      '住手', '停手', '取消', '取消当前任务', '取消任务',
+      '住手', '停手', '取消', '取消当前任务', '取消任务', '停下', '先停', '先停下', '停一停',
+      '等一等', '等一下', '等等', '别做了', '不要继续', '不用继续', '先别动', '先别做',
       'stop', 'stopnow', 'stopit', 'abort', 'cancel', 'halt', 'pause', 'holdon', 'wait',
     ])
 
+    const STOP_PREFIXES = ['请你', '请', '麻烦你', '麻烦', 'please', '你', '先', '快', '赶紧', '马上', '立即']
+    const STOP_SUFFIXES = ['吧', '啊', '呀', '嘛', '好吗', '好不好', '谢谢', 'please']
+
     function isStopPhrase(text) {
       const normalized = normalizeSpeech(text)
-      return normalized.length > 0 && STOP_PHRASES.has(normalized)
+      if (normalized.length === 0) return false
+      if (STOP_PHRASES.has(normalized)) return true
+      let candidate = normalized
+      for (let pass = 0; pass < 2; pass += 1) {
+        let changed = false
+        for (const prefix of STOP_PREFIXES) {
+          if (candidate.startsWith(prefix) && candidate.length > prefix.length) {
+            candidate = candidate.slice(prefix.length)
+            changed = true
+            break
+          }
+        }
+        for (const suffix of STOP_SUFFIXES) {
+          if (candidate.endsWith(suffix) && candidate.length > suffix.length) {
+            candidate = candidate.slice(0, -suffix.length)
+            changed = true
+            break
+          }
+        }
+        if (!changed) break
+      }
+      return STOP_PHRASES.has(candidate)
     }
 
     function micFailure(code) {
@@ -413,8 +650,13 @@ window.__ModuleLoader__.load({
       }
       recorder.onstop = () => settle(resolveBlob, new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }))
       recorder.onerror = () => settle(rejectBlob, micFailure('recording'))
-      recorder.start()
-      return { recorder, blob, startedAt: nowMs() }
+      recorder.start(500)
+      return {
+        recorder,
+        blob,
+        startedAt: nowMs(),
+        snapshot: () => new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }),
+      }
     }
 
     async function stopRecorder(segment) {
@@ -513,6 +755,9 @@ window.__ModuleLoader__.load({
       constructor(callbacks) {
         this.callbacks = callbacks
         this.disposed = false
+        this.paused = false
+        this.silenceEndMs = typeof callbacks.silenceEndMs === 'number' ? callbacks.silenceEndMs : SILENCE_END_MS
+        this.bargeInFrames = 0
         this.stream = null
         this.context = null
         this.source = null
@@ -524,6 +769,8 @@ window.__ModuleLoader__.load({
         this.speechStarted = false
         this.speechFrames = 0
         this.lastSpeechAt = 0
+        this.lastPreviewAt = 0
+        this.previewPending = false
         this.trackEndHandler = () => {
           if (!this.disposed) this.callbacks.onError('ended')
         }
@@ -550,15 +797,64 @@ window.__ModuleLoader__.load({
         return measureLevel(this.analyser, this.samples)
       }
 
+      requestPreview() {
+        if (this.previewPending || this.disposed || this.paused || !this.segment || !this.context) return
+        const segment = this.segment
+        if (typeof segment.snapshot !== 'function') return
+        const blob = segment.snapshot()
+        if (!blob || blob.size === 0) return
+        this.previewPending = true
+        void waveFromBlob(this.context, blob, MAX_AUDIO_SECONDS).then((audioBase64) => {
+          if (!this.disposed && !this.paused && this.segment === segment) {
+            try { this.callbacks.onPreview(audioBase64) } catch { /* listener failure is contained */ }
+          }
+        }).catch(() => { /* an incomplete recorder snapshot may not decode yet */ }).finally(() => { this.previewPending = false })
+      }
+
+      pause() {
+        if (this.disposed || this.paused) return
+        this.paused = true
+        this.bargeInFrames = 0
+        this.speechStarted = false
+        this.speechFrames = 0
+        this.lastSpeechAt = 0
+        const segment = this.segment
+        this.segment = null
+        if (segment) {
+          try { if (segment.recorder.state !== 'inactive') segment.recorder.stop() } catch { /* ignore */ }
+        }
+      }
+
+      resume() {
+        if (this.disposed || !this.paused) return
+        this.paused = false
+        try { this.beginSegment() } catch { this.callbacks.onError('recording') }
+      }
+
       beginSegment() {
         this.segment = beginRecorder(this.stream)
         this.speechStarted = false
         this.speechFrames = 0
         this.lastSpeechAt = 0
+        this.lastPreviewAt = nowMs()
       }
 
       tick() {
-        if (this.disposed || !this.segment || !this.analyser || !this.samples) return
+        if (this.disposed) return
+        if (this.paused) {
+          if (typeof this.callbacks.onBargeIn === 'function' && this.analyser && this.samples) {
+            const level = this.level()
+            const gate = Math.max(0.045, this.noiseFloor * 5)
+            if (level >= gate) this.bargeInFrames += 1
+            else this.bargeInFrames = 0
+            if (this.bargeInFrames >= 4) {
+              this.bargeInFrames = 0
+              try { this.callbacks.onBargeIn() } catch { /* listener failure is contained */ }
+            }
+          }
+          return
+        }
+        if (!this.segment || !this.analyser || !this.samples) return
         const level = this.level()
         const now = nowMs()
         const elapsed = now - this.segment.startedAt
@@ -573,6 +869,8 @@ window.__ModuleLoader__.load({
             if (this.speechFrames >= 2) {
               this.speechStarted = true
               this.lastSpeechAt = now
+              this.lastPreviewAt = now
+              try { if (typeof this.callbacks.onSpeechStart === 'function') this.callbacks.onSpeechStart() } catch { /* listener failure is contained */ }
             }
           }
           if (!this.speechStarted && elapsed >= MAX_NO_SPEECH_MS) {
@@ -580,8 +878,12 @@ window.__ModuleLoader__.load({
             return
           }
         } else {
+          if (typeof this.callbacks.onPreview === 'function' && now - this.lastPreviewAt >= PREVIEW_INTERVAL_MS) {
+            this.lastPreviewAt = now
+            this.requestPreview()
+          }
           if (level >= endGate) this.lastSpeechAt = now
-          else if (now - this.lastSpeechAt >= SILENCE_END_MS) {
+          else if (now - this.lastSpeechAt >= this.silenceEndMs) {
             this.rotate(true)
             return
           }
@@ -603,7 +905,7 @@ window.__ModuleLoader__.load({
         }
         try { if (previous.recorder.state !== 'inactive') previous.recorder.stop() } catch { /* ignore */ }
         previous.blob.then(async (blob) => {
-          if (this.disposed || !emit || !blob || blob.size === 0) return
+          if (this.disposed || this.paused || !emit || !blob || blob.size === 0) return
           try {
             const audio = await waveFromBlob(this.context, blob, MAX_AUDIO_SECONDS)
             if (!this.disposed) this.callbacks.onSegment(audio)
@@ -752,6 +1054,15 @@ window.__ModuleLoader__.load({
       const [phase, setPhase] = useState('idle')
       const [error, setError] = useState('')
       const [lastText, setLastText] = useState('')
+      const [readReplies, setReadReplies] = useState(() => readStoredFlag(REPLY_PREF_KEY, true))
+      const [endpointMs, setEndpointMs] = useState(() => readStoredEndpoint())
+      const [bargeIn, setBargeIn] = useState(() => readStoredFlag(BARGE_IN_PREF_KEY, true))
+      const [clipboardImage, setClipboardImage] = useState(null)
+      const [clipboardBusy, setClipboardBusy] = useState(false)
+      const [screenSharing, setScreenSharing] = useState(false)
+      const [screenFps, setScreenFps] = useState(() => readStoredScreenFps())
+      const [liveCaptions, setLiveCaptions] = useState(() => readStoredFlag(LIVE_CAPTIONS_PREF_KEY, true))
+      const [previewText, setPreviewText] = useState('')
 
       const activeRef = useRef(false)
       const phaseRef = useRef('idle')
@@ -771,6 +1082,24 @@ window.__ModuleLoader__.load({
       const haltRef = useRef(() => {})
       const finishSingleRef = useRef(null)
       const voiceReadyRef = useRef(false)
+      const readRepliesRef = useRef(readReplies)
+      const endpointRef = useRef(endpointMs)
+      const bargeInRef = useRef(bargeIn)
+      const clipboardImageRef = useRef(null)
+      const clipboardBusyRef = useRef(false)
+      const screenStreamRef = useRef(null)
+      const screenVideoRef = useRef(null)
+      const screenTimerRef = useRef(null)
+      const screenFramesRef = useRef([])
+      const screenFpsRef = useRef(screenFps)
+      const screenCapturePendingRef = useRef(false)
+      const awaitingReplyRef = useRef(null)
+      const wasRunningRef = useRef(running)
+      const speechRunRef = useRef(0)
+      const speechSuspendedRef = useRef(false)
+      const primaryRef = useRef(null)
+      const liveCaptionsRef = useRef(liveCaptions)
+      const previewSeqRef = useRef(0)
 
       const voiceReady = cuaEnabled && speech.connected && speech.ready
       voiceReadyRef.current = voiceReady
@@ -778,15 +1107,113 @@ window.__ModuleLoader__.load({
       runningRef.current = running
       tRef.current = t
       modeRef.current = mode
+      readRepliesRef.current = readReplies
+      endpointRef.current = endpointMs
+      bargeInRef.current = bargeIn
+      clipboardImageRef.current = clipboardImage
+      liveCaptionsRef.current = liveCaptions
+      screenFpsRef.current = screenFps
 
       function updatePhase(next) {
         phaseRef.current = next
         if (mountedRef.current) setPhase(next)
       }
 
+      function queuePreview(audioBase64, run) {
+        if (!liveCaptionsRef.current || runRef.current !== run) return
+        const token = ++previewSeqRef.current
+        void (async () => {
+          try {
+            const result = remoteResult(await propsRef.current.transcribe({ audioBase64 }, undefined))
+            if (runRef.current !== run || token !== previewSeqRef.current) return
+            if (result.ok && result.value && typeof result.value.text === 'string' && mountedRef.current) {
+              setPreviewText(result.value.text.trim())
+            }
+          } catch { /* live captions are optional */ }
+        })()
+      }
+
+      function endReplySpeechTurn() {
+        if (!speechSuspendedRef.current) return
+        speechSuspendedRef.current = false
+        const engine = engineRef.current
+        if (engine && activeRef.current && modeRef.current === CONTINUOUS && typeof engine.resume === 'function') {
+          engine.resume()
+          updatePhase('listening')
+        } else {
+          updatePhase('sent')
+        }
+      }
+
+      function cancelReplySpeech() {
+        speechRunRef.current += 1
+        try {
+          if (typeof window !== 'undefined' && window.speechSynthesis && typeof window.speechSynthesis.cancel === 'function') window.speechSynthesis.cancel()
+        } catch { /* ignore */ }
+        endReplySpeechTurn()
+        if (phaseRef.current === 'speaking') updatePhase(activeRef.current ? 'listening' : 'sent')
+      }
+
+      function speakReply(text) {
+        if (!readRepliesRef.current) return
+        const synth = speechOutput()
+        if (!synth) return
+        const chunks = splitSpokenText(text)
+        if (chunks.length === 0) return
+        const token = ++speechRunRef.current
+        try { if (typeof synth.cancel === 'function') synth.cancel() } catch { /* ignore */ }
+        const engine = engineRef.current
+        if (engine && activeRef.current && modeRef.current === CONTINUOUS && typeof engine.pause === 'function') {
+          engine.pause()
+          speechSuspendedRef.current = true
+        }
+        updatePhase('speaking')
+        let index = 0
+        let settled = false
+        let watchdog = null
+        const finish = () => {
+          if (settled) return
+          settled = true
+          if (watchdog !== null) { clearTimeout(watchdog); watchdog = null }
+          if (speechRunRef.current !== token) return
+          if (speechSuspendedRef.current) {
+            speechSuspendedRef.current = false
+            const current = engineRef.current
+            if (current && activeRef.current && modeRef.current === CONTINUOUS && typeof current.resume === 'function') {
+              current.resume()
+              updatePhase('listening')
+            } else {
+              updatePhase('sent')
+            }
+          } else {
+            updatePhase(activeRef.current && modeRef.current === CONTINUOUS ? 'listening' : 'sent')
+          }
+        }
+        const next = () => {
+          if (speechRunRef.current !== token) return
+          if (index >= chunks.length) { finish(); return }
+          let utterance
+          try { utterance = new window.SpeechSynthesisUtterance(chunks[index]) } catch { finish(); return }
+          index += 1
+          utterance.lang = speechLanguage(text)
+          utterance.rate = 1.05
+          utterance.onend = next
+          utterance.onerror = next
+          if (watchdog !== null) clearTimeout(watchdog)
+          watchdog = setTimeout(() => { try { synth.cancel() } catch { /* ignore */ } finish() }, 30000)
+          try { synth.speak(utterance) } catch { finish() }
+        }
+        try { if (typeof synth.resume === 'function') synth.resume() } catch { /* ignore */ }
+        next()
+      }
+
       function haltCapture() {
         runRef.current += 1
         activeRef.current = false
+        previewSeqRef.current += 1
+        if (mountedRef.current) setPreviewText('')
+        awaitingReplyRef.current = null
+        cancelReplySpeech()
         pendingRef.current = 0
         for (const controller of jobsRef.current) {
           try { controller.abort() } catch { /* ignore */ }
@@ -820,6 +1247,7 @@ window.__ModuleLoader__.load({
         return () => {
           mountedRef.current = false
           haltRef.current()
+          stopScreenStream()
         }
       }, [])
 
@@ -831,6 +1259,10 @@ window.__ModuleLoader__.load({
         updatePhase('idle')
         setError('')
         setLastText('')
+        setPreviewText('')
+        clipboardImageRef.current = null
+        setClipboardImage(null)
+        stopScreenStream()
       }, [props.sessionId])
 
       useEffect(() => {
@@ -852,6 +1284,44 @@ window.__ModuleLoader__.load({
         }
         return undefined
       }, [props.refreshSpeech])
+
+      useEffect(() => {
+        const was = wasRunningRef.current
+        wasRunningRef.current = running
+        if (!was || running) return
+        const pending = awaitingReplyRef.current
+        awaitingReplyRef.current = null
+        if (pending && pending.sessionId === propsRef.current.sessionId && readRepliesRef.current) {
+          void deliverReply(pending)
+        }
+      }, [running])
+
+      async function deliverReply(pending) {
+        if (typeof propsRef.current.waitReply !== 'function') return
+        const controller = new AbortController()
+        jobsRef.current.add(controller)
+        try {
+          let afterSeq = pending.afterSeq
+          for (let attempt = 0; attempt < 2; attempt += 1) {
+            const result = remoteResult(await propsRef.current.waitReply({
+              sessionId: pending.sessionId,
+              afterSeq,
+              timeoutMs: 1000,
+              maxMessages: 8,
+            }, controller.signal))
+            if (!result.ok) return
+            const value = result.value
+            const text = lastAssistantText(value && value.output && value.output.records)
+            if (text) {
+              if (pending.sessionId === propsRef.current.sessionId && readRepliesRef.current) speakReply(text)
+              return
+            }
+            if (!value || value.reason !== 'timeout') return
+            if (value.state && typeof value.state.cursor === 'number') afterSeq = Math.max(afterSeq, value.state.cursor)
+          }
+        } catch { /* reply reading is optional */ }
+        finally { jobsRef.current.delete(controller) }
+      }
 
       function beginRun() {
         runRef.current += 1
@@ -914,16 +1384,28 @@ window.__ModuleLoader__.load({
             return { ok: true, stopped: true }
           }
           if (mountedRef.current) setLastText(transcript)
+          if (mountedRef.current) setPreviewText('')
           updatePhase('sending')
-          const promptText = `${tRef.current('prompt.prefix')} ${transcript}\n\n${tRef.current('prompt.footer')}`
+          const screenFrames = screenStreamRef.current ? screenFramesRef.current.slice(-SCREEN_SAMPLE_LIMIT) : []
+          let promptText = `${tRef.current('prompt.prefix')} ${transcript}\n\n${tRef.current('prompt.footer')}`
+          if (screenFrames.length > 0) promptText += `\n\n${tRef.current('prompt.screenNote', { count: screenFrames.length })}`
+          const attachedImage = clipboardImageRef.current
+          const promptContent = voicePromptContent(promptText, attachedImage, screenFrames)
           const request = {
             requestId: makeRequestId(),
             sessionId: propsRef.current.sessionId,
             mode: runningRef.current ? 'steer' : 'queue',
-            content: [{ type: 'text', text: promptText }],
+            content: promptContent,
           }
           const timeZone = currentTimeZone()
           if (timeZone) request.clientTimeZone = timeZone
+          let replyBaseline = -1
+          if (readRepliesRef.current && speechOutput() !== null && typeof propsRef.current.sessionState === 'function') {
+            try {
+              const stateResult = remoteResult(await propsRef.current.sessionState({ sessionId: request.sessionId }, controller.signal))
+              if (stateResult.ok && stateResult.value && typeof stateResult.value.cursor === 'number') replyBaseline = stateResult.value.cursor
+            } catch { /* reply read-aloud is optional */ }
+          }
           let promptResult
           try {
             promptResult = await propsRef.current.promptSession(request, controller.signal)
@@ -937,6 +1419,13 @@ window.__ModuleLoader__.load({
           if (!prompt.ok) {
             if (mountedRef.current) setError(tRef.current('bar.error.prompt', { message: errorMessage(prompt.error) }))
             return { ok: false }
+          }
+          if (replyBaseline >= 0 && readRepliesRef.current && speechOutput() !== null) {
+            awaitingReplyRef.current = { afterSeq: replyBaseline, sessionId: request.sessionId }
+          }
+          if (attachedImage && clipboardImageRef.current === attachedImage) {
+            clipboardImageRef.current = null
+            if (mountedRef.current) setClipboardImage(null)
           }
           return { ok: true, sent: true }
         } finally {
@@ -974,6 +1463,10 @@ window.__ModuleLoader__.load({
         const engine = new ContinuousCapture({
           onSegment: (audioBase64) => enqueue(audioBase64, run),
           onError: (code) => handleCaptureError(code, run),
+          silenceEndMs: endpointRef.current,
+          onBargeIn: () => { if (bargeInRef.current && phaseRef.current === 'speaking') cancelReplySpeech() },
+          onPreview: (audioBase64) => queuePreview(audioBase64, run),
+          onSpeechStart: () => { if (mountedRef.current) setPreviewText('') },
         })
         engineRef.current = engine
         try {
@@ -1086,6 +1579,11 @@ window.__ModuleLoader__.load({
             stopAll()
             return
           }
+          if (phaseRef.current === 'speaking') {
+            setError('')
+            cancelReplySpeech()
+            return
+          }
           if (modeRef.current === SINGLE) {
             if (phaseRef.current === 'recording') void finishSingleRef.current?.()
             else stopAll()
@@ -1095,7 +1593,7 @@ window.__ModuleLoader__.load({
           stopAll()
           return
         }
-        if (phaseRef.current === 'transcribing' || phaseRef.current === 'sending') return
+        if (phaseRef.current === 'transcribing' || phaseRef.current === 'sending' || phaseRef.current === 'speaking') return
         if (modeRef.current === SINGLE) void startSingle()
         else void startContinuous()
       }
@@ -1107,7 +1605,242 @@ window.__ModuleLoader__.load({
         setError('')
       }
 
-      const busy = phase === 'transcribing' || phase === 'sending'
+      primaryRef.current = onPrimary
+
+      useEffect(() => {
+        if (typeof props.registerVoiceControl !== 'function') return undefined
+        return props.registerVoiceControl({
+          toggle: () => { if (typeof primaryRef.current === 'function') primaryRef.current() },
+          isReady: () => voiceReadyRef.current === true,
+        })
+      }, [])
+
+      function toggleReadReplies() {
+        const next = !readRepliesRef.current
+        readRepliesRef.current = next
+        if (mountedRef.current) setReadReplies(next)
+        writeStoredFlag(REPLY_PREF_KEY, next)
+        if (!next) cancelReplySpeech()
+      }
+
+      function chooseEndpoint(next) {
+        if (!ENDPOINT_CHOICES.includes(next)) return
+        endpointRef.current = next
+        if (mountedRef.current) setEndpointMs(next)
+        try {
+          if (typeof window !== 'undefined' && window.localStorage) window.localStorage.setItem(ENDPOINT_PREF_KEY, String(next))
+        } catch { /* localStorage is optional */ }
+        if (engineRef.current) engineRef.current.silenceEndMs = next
+      }
+
+      function toggleBargeIn() {
+        const next = !bargeInRef.current
+        bargeInRef.current = next
+        if (mountedRef.current) setBargeIn(next)
+        writeStoredFlag(BARGE_IN_PREF_KEY, next)
+      }
+
+      function toggleLiveCaptions() {
+        const next = !liveCaptionsRef.current
+        liveCaptionsRef.current = next
+        if (mountedRef.current) setLiveCaptions(next)
+        writeStoredFlag(LIVE_CAPTIONS_PREF_KEY, next)
+        if (!next && mountedRef.current) setPreviewText('')
+      }
+
+      function chooseScreenFps(value) {
+        if (!SCREEN_FPS_CHOICES.includes(value)) return
+        screenFpsRef.current = value
+        if (mountedRef.current) setScreenFps(value)
+        try {
+          if (typeof window !== 'undefined' && window.localStorage) window.localStorage.setItem(SCREEN_FPS_PREF_KEY, String(value))
+        } catch { /* localStorage is optional */ }
+        if (screenStreamRef.current) restartScreenTimer()
+      }
+
+      function clearClipboardImage() {
+        clipboardImageRef.current = null
+        if (mountedRef.current) setClipboardImage(null)
+      }
+
+      async function attachClipboardImage() {
+        if (clipboardBusyRef.current) return
+        const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined
+        if (!clipboard || typeof clipboard.read !== 'function') return
+        clipboardBusyRef.current = true
+        if (mountedRef.current) setClipboardBusy(true)
+        try {
+          const items = await clipboard.read()
+          for (const item of items) {
+            const types = item && Array.isArray(item.types) ? item.types : []
+            const type = types.find((value) => typeof value === 'string' && value.startsWith('image/'))
+            if (!type) continue
+            const blob = await item.getType(type)
+            if (!blob || !(blob.size > 0)) continue
+            if (blob.size > 6 * 1024 * 1024) {
+              if (mountedRef.current) setError(tRef.current('bar.screen.tooLarge'))
+              return
+            }
+            const bytes = new Uint8Array(await blob.arrayBuffer())
+            const image = { mediaType: blob.type || type, data: audioBase64(bytes), name: 'deep-dive-screenshot' }
+            clipboardImageRef.current = image
+            if (mountedRef.current) {
+              setClipboardImage(image)
+              setError('')
+            }
+            return
+          }
+          if (mountedRef.current) setError(tRef.current('bar.screen.empty'))
+        } catch (failure) {
+          if (mountedRef.current) setError(tRef.current('bar.screen.error', { message: errorMessage(failure) }))
+        } finally {
+          clipboardBusyRef.current = false
+          if (mountedRef.current) setClipboardBusy(false)
+        }
+      }
+
+      function stopScreenStream() {
+        const stream = screenStreamRef.current
+        screenStreamRef.current = null
+        screenFramesRef.current = []
+        screenCapturePendingRef.current = false
+        if (screenTimerRef.current !== null) {
+          clearInterval(screenTimerRef.current)
+          screenTimerRef.current = null
+        }
+        const video = screenVideoRef.current
+        screenVideoRef.current = null
+        if (video) {
+          video.srcObject = null
+          try { video.pause() } catch { /* playback may already be gone */ }
+        }
+        if (stream && typeof stream.getTracks === 'function') for (const track of stream.getTracks()) track.stop()
+        if (mountedRef.current) setScreenSharing(false)
+      }
+
+      function recordScreenFrame(frame) {
+        if (!screenStreamRef.current) return
+        const next = screenFramesRef.current.slice(-(SCREEN_SAMPLE_LIMIT - 1))
+        next.push({ ...frame, capturedAt: Date.now() })
+        screenFramesRef.current = next
+      }
+
+      function captureScreenFrame() {
+        if (screenCapturePendingRef.current) return
+        const video = screenVideoRef.current
+        if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return
+        try {
+          const width = Math.min(1280, video.videoWidth)
+          const height = Math.max(1, Math.round(width * video.videoHeight / video.videoWidth))
+          const canvas = document.createElement('canvas')
+          canvas.width = width
+          canvas.height = height
+          const context = canvas.getContext('2d')
+          if (!context) return
+          screenCapturePendingRef.current = true
+          context.drawImage(video, 0, 0, width, height)
+          canvas.toBlob((blob) => {
+            if (!blob || !screenStreamRef.current) { screenCapturePendingRef.current = false; return }
+            void blob.arrayBuffer().then((buffer) => {
+              if (screenStreamRef.current) recordScreenFrame({ mediaType: blob.type || 'image/jpeg', data: audioBase64(new Uint8Array(buffer)), name: 'deep-dive-screen' })
+            }, () => { /* a dropped frame is retried by the interval */ }).finally(() => { screenCapturePendingRef.current = false })
+          }, 'image/jpeg', 0.72)
+        } catch { screenCapturePendingRef.current = false /* retried by the interval */ }
+      }
+
+      function desktopScreenCaptureAvailable() {
+        return typeof window !== 'undefined' && Boolean(window.dshDesktop) && Boolean(window.dshDesktop.screenCapture)
+          && typeof window.dshDesktop.screenCapture.capture === 'function'
+      }
+
+      async function pollDesktopScreenCapture() {
+        if (screenCapturePendingRef.current || screenStreamRef.current !== 'desktop-capture') return
+        screenCapturePendingRef.current = true
+        try {
+          const result = await window.dshDesktop.screenCapture.capture()
+          if (screenStreamRef.current !== 'desktop-capture' || !result || typeof result.data !== 'string') return
+          recordScreenFrame({ mediaType: result.mediaType || 'image/png', data: result.data, name: 'deep-dive-screen' })
+        } catch {
+          /* a failed frame is retried by the interval */
+        } finally {
+          screenCapturePendingRef.current = false
+        }
+      }
+
+      function screenFrameIntervalMs() {
+        return Math.max(200, Math.round(1000 / screenFpsRef.current))
+      }
+
+      function restartScreenTimer() {
+        if (screenTimerRef.current !== null) {
+          clearInterval(screenTimerRef.current)
+          screenTimerRef.current = null
+        }
+        if (!screenStreamRef.current) return
+        if (screenStreamRef.current === 'desktop-capture') {
+          void pollDesktopScreenCapture()
+          screenTimerRef.current = setInterval(() => { void pollDesktopScreenCapture() }, screenFrameIntervalMs())
+        } else {
+          captureScreenFrame()
+          screenTimerRef.current = setInterval(captureScreenFrame, screenFrameIntervalMs())
+        }
+      }
+
+      function startDesktopCaptureFallback() {
+        if (screenStreamRef.current) return
+        screenStreamRef.current = 'desktop-capture'
+        setScreenSharing(true)
+        restartScreenTimer()
+      }
+
+      async function startScreenStream() {
+        if (screenStreamRef.current) return
+        if (desktopScreenCaptureAvailable()) {
+          startDesktopCaptureFallback()
+          return
+        }
+        if (typeof navigator === 'undefined' || !navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function') {
+          if (mountedRef.current) setError(tRef.current('bar.live.unavailable'))
+          return
+        }
+        try {
+          const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false })
+          if (!mountedRef.current || screenStreamRef.current) {
+            for (const track of stream.getTracks()) track.stop()
+            return
+          }
+          screenStreamRef.current = stream
+          const video = document.createElement('video')
+          video.muted = true
+          video.playsInline = true
+          video.srcObject = stream
+          screenVideoRef.current = video
+          for (const track of stream.getVideoTracks()) {
+            track.addEventListener('ended', () => { if (screenStreamRef.current === stream) stopScreenStream() })
+          }
+          void video.play().catch(() => { /* frame capture waits for metadata */ })
+          setScreenSharing(true)
+          restartScreenTimer()
+        } catch (failure) {
+          if (desktopScreenCaptureAvailable()) {
+            startDesktopCaptureFallback()
+            return
+          }
+          if (mountedRef.current) setError(tRef.current('bar.live.error', { message: errorMessage(failure) }))
+        }
+      }
+
+      function toggleScreenStream() {
+        if (screenStreamRef.current) stopScreenStream()
+        else void startScreenStream()
+      }
+
+      const clipboardReadAvailable = typeof navigator !== 'undefined' && Boolean(navigator.clipboard) && typeof navigator.clipboard.read === 'function'
+      const screenShareAvailable = (typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices) && typeof navigator.mediaDevices.getDisplayMedia === 'function')
+        || desktopScreenCaptureAvailable()
+
+      const speechRepliesAvailable = speechOutput() !== null
+      const busy = phase === 'transcribing' || phase === 'sending' || phase === 'speaking'
       const voiceTone = !cuaEnabled
         ? { text: t('bar.cuaOff'), action: t('bar.cuaAction'), handler: props.openCuaSettings }
         : !speech.connected
@@ -1146,10 +1879,12 @@ window.__ModuleLoader__.load({
       let primaryLabel
       if (active) {
         if (phase === 'requesting') primaryLabel = t('bar.cancel')
+        else if (phase === 'speaking') primaryLabel = t('bar.stopSpeaking')
         else if (mode === SINGLE) primaryLabel = t('bar.stopRecord')
         else primaryLabel = t('bar.stopListening')
       } else if (busy) {
-        primaryLabel = phase === 'transcribing' ? t('bar.status.transcribing') : t('bar.status.sending')
+        primaryLabel = phase === 'transcribing' ? t('bar.status.transcribing')
+          : phase === 'speaking' ? t('bar.status.speaking') : t('bar.status.sending')
       } else {
         primaryLabel = mode === SINGLE ? t('bar.record') : t('bar.start')
       }
@@ -1163,6 +1898,7 @@ window.__ModuleLoader__.load({
         sending: 'bar.status.sending',
         sent: 'bar.status.sent',
         stopped: 'bar.status.stopped',
+        speaking: 'bar.status.speaking',
       }
       const statusText = t(phaseKeys[phase] || 'bar.status.idle')
       const modesDisabled = active || busy
@@ -1194,6 +1930,40 @@ window.__ModuleLoader__.load({
                   disabled: modesDisabled,
                   onClick: () => chooseMode(SINGLE),
                 }, t('bar.mode.single'))),
+              speechRepliesAvailable
+                ? h('button', {
+                  type: 'button',
+                  className: 'skydive-button',
+                  'aria-pressed': readReplies,
+                  'aria-label': t('bar.reply.hint'),
+                  title: t('bar.reply.hint'),
+                  onClick: toggleReadReplies,
+                }, readReplies ? t('bar.reply.on') : t('bar.reply.off'))
+                : null,
+              clipboardReadAvailable
+                ? h('button', {
+                  type: 'button',
+                  className: 'skydive-button',
+                  'aria-pressed': Boolean(clipboardImage),
+                  'aria-label': clipboardImage ? t('bar.screen.clear') : t('bar.screen.hint'),
+                  title: clipboardImage ? t('bar.screen.clear') : t('bar.screen.hint'),
+                  disabled: clipboardBusy,
+                  onClick: () => {
+                    if (clipboardImageRef.current) clearClipboardImage()
+                    else void attachClipboardImage()
+                  },
+                }, clipboardBusy ? t('bar.screen.busy') : clipboardImage ? t('bar.screen.attached') : t('bar.screen.attach'))
+                : null,
+              screenShareAvailable
+                ? h('button', {
+                  type: 'button',
+                  className: 'skydive-button',
+                  'aria-pressed': screenSharing,
+                  'aria-label': screenSharing ? t('bar.live.stop') : t('bar.live.hint'),
+                  title: screenSharing ? t('bar.live.on') : t('bar.live.hint'),
+                  onClick: toggleScreenStream,
+                }, screenSharing ? t('bar.live.stop') : t('bar.live.start'))
+                : null,
               running
                 ? h('button', {
                   type: 'button',
@@ -1209,9 +1979,38 @@ window.__ModuleLoader__.load({
             h('span', { className: 'skydive-voice-status', 'aria-live': 'polite' }, statusText)),
           error
             ? h('div', { className: 'skydive-voice-error', role: 'alert' }, error)
-            : lastText
-              ? h('div', { className: 'skydive-voice-last', title: lastText }, t('bar.last', { text: lastText }))
-              : null))
+            : previewText
+              ? h('div', { className: 'skydive-voice-last', 'aria-live': 'polite', title: previewText }, t('bar.preview', { text: previewText }))
+              : lastText
+                ? h('div', { className: 'skydive-voice-last', title: lastText }, t('bar.last', { text: lastText }))
+                : null,
+          h('details', { className: 'skydive-voice-options' },
+            h('summary', null, t('bar.options')),
+            h('div', { className: 'skydive-voice-options-row' },
+              h('label', null,
+                t('bar.options.endpoint'), ' ',
+                h('select', {
+                  value: String(endpointMs),
+                  onChange: (event) => chooseEndpoint(Number(event.target.value)),
+                }, ENDPOINT_CHOICES.map((ms) => h('option', { key: ms, value: String(ms) }, t('bar.options.endpoint.ms', { ms }))))),
+              h('label', null,
+                h('input', {
+                  type: 'checkbox',
+                  checked: bargeIn,
+                  onChange: toggleBargeIn,
+                }), ' ', t('bar.options.bargeIn')),
+              h('label', null,
+                h('input', {
+                  type: 'checkbox',
+                  checked: liveCaptions,
+                  onChange: toggleLiveCaptions,
+                }), ' ', t('bar.options.liveCaptions')),
+              h('label', null,
+                t('bar.options.screenFps'), ' ',
+                h('select', {
+                  value: String(screenFps),
+                  onChange: (event) => chooseScreenFps(Number(event.target.value)),
+                }, SCREEN_FPS_CHOICES.map((fps) => h('option', { key: fps, value: String(fps) }, t('bar.options.screenFps.value', { fps })))))))))
     }
 
     function StatusRow({ tone, title, body, actions }) {
@@ -1330,7 +2129,10 @@ window.__ModuleLoader__.load({
                 h('ul', { className: 'skydive-steps' },
                   h('li', null, t('setup.steps.modes')),
                   h('li', null, t('setup.steps.stop')),
-                  h('li', null, t('setup.steps.keep')))),
+                  h('li', null, t('setup.steps.keep')),
+                  h('li', null, t('setup.steps.reply')),
+                  h('li', null, t('setup.steps.hotkey')),
+                  h('li', null, t('setup.steps.screenshot')))),
             h('section', { className: 'skydive-card' },
               h('h2', null, t('setup.limits.title')),
               h('ul', { className: 'skydive-steps' },
@@ -1340,7 +2142,21 @@ window.__ModuleLoader__.load({
                 h('li', null, t('setup.limits.model'))))))))
     }
 
+    const __test = {
+      ContinuousCapture,
+      normalizeSpeech,
+      isStopPhrase,
+      spokenText,
+      splitSpokenText,
+      assistantTextFromRecord,
+      lastAssistantText,
+      promptContentWithImage,
+      voicePromptContent,
+      speechLanguage,
+    }
+
     return {
+      __test,
       inject: ['slots', 'locale', 'remote', 'remote.session', 'configForms', 'uiWorkspace'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { en: EN, zh: ZH }), 'skydive-voice: locale')
@@ -1426,10 +2242,17 @@ window.__ModuleLoader__.load({
         }
         const promptSession = (request, signal) => ctx.remote.session.prompt(request, signal)
         const cancelSession = (request) => ctx.remote.session.cancel(request)
+        const sessionState = (request, signal) => ctx.remote.session.state(request, signal)
+        const waitReply = (request, signal) => ctx.remote.session.wait(request, signal)
         const transcribe = async (request, signal) => {
           const api = speechApi
           if (!api) throw micFailure('unavailable')
           return await api.transcribe(request, signal)
+        }
+        let voiceControl = null
+        const registerVoiceControl = (handler) => {
+          voiceControl = handler
+          return () => { if (voiceControl === handler) voiceControl = null }
         }
 
         const commonFace = {
@@ -1443,7 +2266,29 @@ window.__ModuleLoader__.load({
           openVoiceSettings,
         }
         const setupFace = { ...commonFace, newSkydiveSession }
-        const voiceFace = { ...commonFace, transcribe, promptSession, cancelSession }
+        const voiceFace = { ...commonFace, transcribe, promptSession, cancelSession, sessionState, waitReply, registerVoiceControl }
+
+        const shortcutBinding = { code: 'Space', modifiers: ['alt', 'shift'] }
+        ctx.inject(['shortcuts'], (scope) => {
+          scope.effect(() => scope.shortcuts.register({
+            id: 'deep-dive.toggle-listening',
+            label: () => t('shortcut.toggle'),
+            aliases: ['Deep Dive', 'voice', '语音'],
+            defaults: {
+              'desktop:macos': shortcutBinding,
+              'desktop:windows': shortcutBinding,
+              'desktop:linux': shortcutBinding,
+            },
+            regions: ['page', 'editable', 'terminal'],
+            modals: [],
+            resolve: () => {
+              if (!voiceControl) return { status: 'blocked', reason: t('shortcut.unavailable') }
+              if (typeof voiceControl.isReady === 'function' && !voiceControl.isReady()) return { status: 'blocked', reason: t('shortcut.notReady') }
+              const handler = voiceControl
+              return { status: 'handled', run() { handler.toggle() } }
+            },
+          }), 'skydive-voice: shortcut')
+        })
 
         ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
           name: 'sidebar.panellist',

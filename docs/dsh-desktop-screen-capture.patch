@@ -1,0 +1,387 @@
+diff --git a/apps/desktop/electron-builder.config.d.mts b/apps/desktop/electron-builder.config.d.mts
+index e90fafe2..9a93e5ad 100644
+--- a/apps/desktop/electron-builder.config.d.mts
++++ b/apps/desktop/electron-builder.config.d.mts
+@@ -17,6 +17,7 @@ export interface DesktopElectronBuilderConfig {
+     readonly extendInfo: {
+       readonly CFBundleLocalizations: readonly string[]
+       readonly NSMicrophoneUsageDescription: string
++      readonly NSScreenCaptureUsageDescription: string
+     }
+     readonly entitlements: string
+     readonly entitlementsInherit: string
+diff --git a/apps/desktop/scripts/development-app.ts b/apps/desktop/scripts/development-app.ts
+index ff09b8b7..9a759d3e 100644
+--- a/apps/desktop/scripts/development-app.ts
++++ b/apps/desktop/scripts/development-app.ts
+@@ -19,6 +19,8 @@ export interface DevelopmentAppOptions {
+ 
+ function quote(value: string): string { return `'${value.replaceAll("'", "'\\''")}'` }
+ 
++const SCREEN_CAPTURE_USAGE_DESCRIPTION = 'DeepSeek Harness Development uses screen recording to capture the screen.'
++
+ /**
+  * Prepare and register a disposable .app without changing the installed Electron package.
+  * @param options - Current workspace, Electron binary, and private development locations.
+@@ -30,7 +32,7 @@ export function prepareDevelopmentApp(options: DevelopmentAppOptions): string {
+   const executable = join(bundle, 'Contents', 'MacOS', 'HarnessDev')
+   const stamp = join(bundle, 'Contents', 'Resources', 'dsh-development.json')
+   const launcher = developmentLauncher(options, bundle)
+-  const identity = JSON.stringify({ ...options, launcher, plist: readFileSync(join(source, 'Contents', 'Info.plist'), 'utf8') })
++  const identity = JSON.stringify({ ...options, launcher, plist: readFileSync(join(source, 'Contents', 'Info.plist'), 'utf8'), screenCaptureUsage: SCREEN_CAPTURE_USAGE_DESCRIPTION })
+   if (!existsSync(stamp) || readFileSync(stamp, 'utf8') !== identity) {
+     rmSync(bundle, { recursive: true, force: true })
+     execFileSync('/usr/bin/ditto', [source, bundle])
+@@ -41,6 +43,7 @@ export function prepareDevelopmentApp(options: DevelopmentAppOptions): string {
+       CFBundleDisplayName: 'Harness Dev',
+       CFBundleExecutable: 'HarnessDev',
+       CFBundleURLTypes: [{ CFBundleURLName: 'DeepSeek Harness', CFBundleURLSchemes: ['dsh'], CFBundleTypeRole: 'Viewer' }],
++      NSScreenCaptureUsageDescription: SCREEN_CAPTURE_USAGE_DESCRIPTION,
+     }
+     for (const [key, value] of Object.entries(values)) {
+       execFileSync('/usr/bin/plutil', ['-replace', key, '-json', JSON.stringify(value), plist])
+diff --git a/apps/desktop/scripts/electron-builder-config.mjs b/apps/desktop/scripts/electron-builder-config.mjs
+index 8061e549..acd79805 100644
+--- a/apps/desktop/scripts/electron-builder-config.mjs
++++ b/apps/desktop/scripts/electron-builder-config.mjs
+@@ -182,6 +182,7 @@ export function createElectronBuilderConfig(
+       extendInfo: {
+         CFBundleLocalizations: ['en', 'zh_CN', 'ja', 'es', 'fr', 'de', 'ru', 'pt'],
+         NSMicrophoneUsageDescription: 'DeepSeek Harness uses your microphone to transcribe speech into message drafts.',
++        NSScreenCaptureUsageDescription: 'DeepSeek Harness uses screen recording to see the screen while assisting you.',
+       },
+       // Ad-hoc signing keeps the modified Electron executable runnable without a Developer ID.
+       identity: unsigned ? '-' : macOSSigning?.signingIdentity,
+diff --git a/apps/desktop/src/display-capture.ts b/apps/desktop/src/display-capture.ts
+new file mode 100644
+index 00000000..2c62ff52
+--- /dev/null
++++ b/apps/desktop/src/display-capture.ts
+@@ -0,0 +1,41 @@
++/** Screen-capture grants for the owned Desktop application frame. */
++import { desktopCapturer, screen, type Session, type WebContents } from 'electron'
++
++function applicationOrigin(value: string): boolean {
++  try {
++    const parsed = new URL(value)
++    return parsed.protocol === 'dsh-app:' && parsed.hostname === 'app'
++  } catch {
++    return false
++  }
++}
++
++/**
++ * Register the display-media request handler for the primary app frame.
++ * Only a user-gesture video request from the owned `dsh-app://app` document receives the primary display.
++ * @param session - application's browser session.
++ * @param primary - current primary window contents, absent while no window is open.
++ */
++export function installDisplayCapture(
++  session: Pick<Session, 'setDisplayMediaRequestHandler'>,
++  primary: () => WebContents | undefined,
++): void {
++  session.setDisplayMediaRequestHandler((request, callback) => {
++    const contents = primary()
++    if (contents === undefined || request.frame === null
++      || request.frame.frameTreeNodeId !== contents.mainFrame.frameTreeNodeId
++      || !applicationOrigin(request.securityOrigin)
++      || !request.videoRequested || request.audioRequested || !request.userGesture) {
++      callback(null)
++      return
++    }
++    const displayId = String(screen.getPrimaryDisplay().id)
++    void desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } }).then(
++      (sources) => {
++        const source = sources.find(candidate => candidate.display_id === displayId) ?? sources[0]
++        callback(source === undefined ? null : { video: source })
++      },
++      () => { callback(null) },
++    )
++  })
++}
+diff --git a/apps/desktop/src/ipc.ts b/apps/desktop/src/ipc.ts
+index d763e90f..9023b9cb 100644
+--- a/apps/desktop/src/ipc.ts
++++ b/apps/desktop/src/ipc.ts
+@@ -13,6 +13,7 @@ import type { SharedTextureClientExport } from '@deepseek-ai/dsh-shared-texture/
+ export const DESKTOP_IPC = {
+   fileSave: 'dsh-desktop:file-save',
+   clipboardImageRead: 'dsh-desktop:clipboard-image-read',
++  screenCapture: 'dsh-desktop:screen-capture',
+   shortcutsInput: 'dsh-desktop:shortcuts-input',
+   shortcutsCloseWindow: 'dsh-desktop:shortcuts-close-window',
+   shortcutsGet: 'dsh-desktop:shortcuts-get',
+@@ -95,8 +96,15 @@ export interface DesktopUpdatePresentation {
+ }
+ 
+ /** Product documents cannot supply update versions, package URLs, or installation authorization. */
++export interface DesktopScreenCapture {
++  readonly mediaType: 'image/png'
++  readonly data: string
++}
++
++/** Product API exposed only to the main application frame. */
+ export interface DshDesktopProductApi {
+   readonly fileActions: DesktopFileActions
++  readonly screenCapture: { capture(): Promise<DesktopScreenCapture> }
+   readonly protocolVersion: 1
+   readonly browser: DesktopBrowserBridge
+   readonly fileDrag: DesktopFileDrag
+diff --git a/apps/desktop/src/main.ts b/apps/desktop/src/main.ts
+index ede9ee2c..c7b91ce6 100644
+--- a/apps/desktop/src/main.ts
++++ b/apps/desktop/src/main.ts
+@@ -35,6 +35,8 @@ import { DesktopPlatformView, PLATFORM_IPC, platformBounds } from './platform-vi
+ import { installDesktopFileDrag } from './file-drag.ts'
+ import { installDesktopDirectoryPicker } from './directory-picker.ts'
+ import { installMicrophonePermissions } from './microphone-permissions.ts'
++import { installDisplayCapture } from './display-capture.ts'
++import { installScreenCapture } from './screen-capture.ts'
+ import { DesktopBackendController } from './backend-controller.ts'
+ import { DESKTOP_IPC, SCHEME, assertDesktopSender, type DesktopUpdateState } from './ipc.ts'
+ import { readDeviceInfo } from './device-info.ts'
+@@ -856,6 +858,8 @@ async function main(): Promise<void> {
+ 
+   installDesktopDirectoryPicker(() => mainWindow)
+   installMicrophonePermissions(session.defaultSession, () => mainWindow?.webContents)
++  installDisplayCapture(session.defaultSession, () => mainWindow?.webContents)
++  installScreenCapture(() => mainWindow)
+   const shortcuts = installDesktopShortcuts(() => mainWindow, app.getPath('userData'),
+     process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'windows' : 'linux', () => { refreshApplicationMenu() }, window => updateOverlays.input(window))
+   app.on('will-quit', () => { shortcuts.dispose() })
+diff --git a/apps/desktop/src/microphone-permissions.ts b/apps/desktop/src/microphone-permissions.ts
+index 4d41a8e3..0840f8d5 100644
+--- a/apps/desktop/src/microphone-permissions.ts
++++ b/apps/desktop/src/microphone-permissions.ts
+@@ -1,4 +1,4 @@
+-/** Microphone access belongs to the primary application frame and the operating system. */
++/** Microphone and display-capture access belong to the primary application frame and the operating system. */
+ import { systemPreferences, type Session, type WebContents } from 'electron'
+ 
+ function applicationFrame(url: string): boolean {
+@@ -15,12 +15,20 @@ function applicationFrame(url: string): boolean {
+  */
+ export function installMicrophonePermissions(session: Pick<Session, 'setPermissionCheckHandler' | 'setPermissionRequestHandler'>, primary: () => WebContents | undefined): void {
+   session.setPermissionCheckHandler((contents, permission, origin, details) => {
++    if (permission === 'display-capture') {
++      return contents != null && contents === primary() && details.isMainFrame && applicationFrame(origin)
++    }
+     if (permission !== 'media') return true
+     return contents != null && contents === primary() && details.isMainFrame
+       && applicationFrame(origin) && details.mediaType === 'audio'
+       && (process.platform !== 'darwin' || systemPreferences.getMediaAccessStatus('microphone') === 'granted')
+   })
+   session.setPermissionRequestHandler((contents, permission, callback, details) => {
++    if (permission === 'display-capture' || (permission === 'media' && 'mediaTypes' in details && details.mediaTypes.length === 0)) {
++      // Electron 44 reports getDisplayMedia as a media request with no media types.
++      callback(contents === primary() && details.isMainFrame && applicationFrame(details.requestingUrl))
++      return
++    }
+     if (permission !== 'media') { callback(true); return }
+     const allowed = contents === primary() && details.isMainFrame && applicationFrame(details.requestingUrl)
+       && 'mediaTypes' in details && details.mediaTypes.length === 1 && details.mediaTypes[0] === 'audio'
+diff --git a/apps/desktop/src/preload-app.ts b/apps/desktop/src/preload-app.ts
+index 89f2b18c..4268675f 100644
+--- a/apps/desktop/src/preload-app.ts
++++ b/apps/desktop/src/preload-app.ts
+@@ -4,7 +4,7 @@ import type { FileSaveResult } from '@deepseek-ai/dsh-client-ui-file-actions/typ
+ import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
+ import type { DesktopShortcutInput, ShortcutConfigSnapshot, ShortcutSaveResult } from '@deepseek-ai/dsh-client-shortcuts/protocol'
+ import { contextBridge, ipcRenderer, webUtils } from 'electron'
+-import { DESKTOP_IPC, SCHEME, type DshDesktopProductApi, type DesktopUpdatePresentation } from './ipc.ts'
++import { DESKTOP_IPC, SCHEME, type DesktopScreenCapture, type DshDesktopProductApi, type DesktopUpdatePresentation } from './ipc.ts'
+ import { PLATFORM_IPC } from './platform-ipc.ts'
+ import { markDocumentPlatform, syncWindowFullscreen } from './preload-platform.ts'
+ import { syncNativeTheme } from './preload-theme.ts'
+@@ -35,6 +35,9 @@ function createProductApi(): DshDesktopProductApi {
+       }) },
+     },
+     deviceInfo: () => ipcRenderer.invoke(DESKTOP_IPC.deviceInfo) as Promise<string>,
++    screenCapture: {
++      capture: () => ipcRenderer.invoke(DESKTOP_IPC.screenCapture) as Promise<DesktopScreenCapture>,
++    },
+     keyboard: {
+       closeWindow: revision => ipcRenderer.invoke(DESKTOP_IPC.shortcutsCloseWindow, revision) as Promise<void>,
+       subscribe: (listener) => {
+diff --git a/apps/desktop/src/screen-capture.ts b/apps/desktop/src/screen-capture.ts
+new file mode 100644
+index 00000000..9654568b
+--- /dev/null
++++ b/apps/desktop/src/screen-capture.ts
+@@ -0,0 +1,44 @@
++/** Whole-screen snapshots for the application's own renderer. */
++import { ipcMain, type BrowserWindow } from 'electron'
++import { execFile } from 'node:child_process'
++import { mkdtemp, readFile, rm } from 'node:fs/promises'
++import { tmpdir } from 'node:os'
++import { join } from 'node:path'
++import { DESKTOP_IPC, assertDesktopSender, type DesktopScreenCapture } from './ipc.ts'
++
++function captureFile(file: string): Promise<void> {
++  return new Promise((resolve, reject) => {
++    execFile('/usr/sbin/screencapture', ['-x', '-t', 'png', file], { timeout: 30_000 }, (error) => {
++      if (error !== null) reject(new Error(error.message, { cause: error }))
++      else resolve()
++    })
++  })
++}
++
++async function captureScreen(): Promise<DesktopScreenCapture> {
++  const directory = await mkdtemp(join(tmpdir(), 'dsh-screen-capture-'))
++  try {
++    const file = join(directory, 'screen.png')
++    await captureFile(file)
++    return { mediaType: 'image/png', data: (await readFile(file)).toString('base64') }
++  } finally {
++    await rm(directory, { recursive: true, force: true })
++  }
++}
++
++/**
++ * Install the main-window screen-capture IPC handler.
++ * @param getWindow - Current application window; only its main application frame may capture the screen.
++ */
++export function installScreenCapture(getWindow: () => BrowserWindow | undefined): void {
++  ipcMain.handle(DESKTOP_IPC.screenCapture, async (event) => {
++    const window = getWindow()
++    if (window === undefined || window.isDestroyed() || event.sender !== window.webContents
++      || event.senderFrame !== window.webContents.mainFrame) {
++      throw new Error('dsh desktop: rejected screen capture from an unowned renderer')
++    }
++    assertDesktopSender(event, ['app'])
++    if (process.platform !== 'darwin') throw new Error('dsh desktop: screen capture is only available on macOS')
++    return await captureScreen()
++  })
++}
+diff --git a/apps/desktop/tests/display-capture.spec.ts b/apps/desktop/tests/display-capture.spec.ts
+new file mode 100644
+index 00000000..dbed5b25
+--- /dev/null
++++ b/apps/desktop/tests/display-capture.spec.ts
+@@ -0,0 +1,78 @@
++/** Display-capture grants the primary screen only to a user-gesture request from the owned app frame. */
++import type { Session, WebContents } from 'electron'
++import { afterEach, beforeEach, expect, it, vi } from 'vitest'
++import { installDisplayCapture } from '../src/display-capture.ts'
++
++const capture = vi.hoisted(() => ({
++  getSources: vi.fn(),
++  getPrimaryDisplay: vi.fn(() => ({ id: 7 })),
++}))
++vi.mock('electron', () => ({
++  desktopCapturer: { getSources: capture.getSources },
++  screen: { getPrimaryDisplay: capture.getPrimaryDisplay },
++}))
++
++function fixture() {
++  const setDisplayMediaRequestHandler = vi.fn<Session['setDisplayMediaRequestHandler']>()
++  const mainFrame = { frameTreeNodeId: 1 } as WebContents['mainFrame']
++  const primary = { mainFrame } as WebContents
++  installDisplayCapture({ setDisplayMediaRequestHandler }, () => primary)
++  const handler = setDisplayMediaRequestHandler.mock.calls[0]![0]!
++  return { mainFrame, handler }
++}
++function request(mainFrame: WebContents['mainFrame']) {
++  return { frame: mainFrame, securityOrigin: 'dsh-app://app/', videoRequested: true, audioRequested: false, userGesture: true }
++}
++
++beforeEach(() => {
++  capture.getPrimaryDisplay.mockReturnValue({ id: 7 })
++  capture.getSources.mockResolvedValue([
++    { display_id: '7', id: 'screen:7', name: 'Screen 1' },
++    { display_id: '8', id: 'screen:8', name: 'Screen 2' },
++  ])
++})
++afterEach(() => { vi.resetAllMocks() })
++
++it('grants the primary display to an owned user-gesture video request', async () => {
++  const f = fixture()
++  const calls: unknown[] = []
++  f.handler(request(f.mainFrame), (streams) => { calls.push(streams) })
++  await vi.waitFor(() => { expect(calls).toHaveLength(1) })
++  expect(calls).toEqual([{ video: { display_id: '7', id: 'screen:7', name: 'Screen 1' } }])
++  expect(capture.getSources).toHaveBeenCalledWith({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })
++})
++it('rejects requests outside the owned main frame or without a user gesture', () => {
++  const f = fixture()
++  const base = request(f.mainFrame)
++  for (const denied of [
++    { ...base, frame: null },
++    { ...base, frame: { frameTreeNodeId: 2 } as WebContents['mainFrame'] },
++    { ...base, securityOrigin: 'https://example.com' },
++    { ...base, videoRequested: false },
++    { ...base, audioRequested: true },
++    { ...base, userGesture: false },
++  ]) {
++    const callback = vi.fn()
++    f.handler(denied, callback)
++    expect(callback).toHaveBeenCalledWith(null)
++  }
++})
++it('rejects when the primary window is absent', () => {
++  const set = vi.fn<Session['setDisplayMediaRequestHandler']>()
++  installDisplayCapture({ setDisplayMediaRequestHandler: set }, () => undefined)
++  const handler = set.mock.calls[0]![0]!
++  const callback = vi.fn()
++  handler({ frame: null, securityOrigin: 'dsh-app://app', videoRequested: true, audioRequested: false, userGesture: true }, callback)
++  expect(callback).toHaveBeenCalledWith(null)
++})
++it('rejects when no screen source is available or enumeration fails', async () => {
++  const f = fixture()
++  capture.getSources.mockResolvedValueOnce([])
++  const empty = vi.fn()
++  f.handler(request(f.mainFrame), empty)
++  await vi.waitFor(() => { expect(empty).toHaveBeenCalledWith(null) })
++  capture.getSources.mockRejectedValueOnce(new Error('screen permission denied'))
++  const failed = vi.fn()
++  f.handler(request(f.mainFrame), failed)
++  await vi.waitFor(() => { expect(failed).toHaveBeenCalledWith(null) })
++})
+diff --git a/apps/desktop/tests/macos-signature.spec.ts b/apps/desktop/tests/macos-signature.spec.ts
+index e35e8f4a..10c74fdd 100644
+--- a/apps/desktop/tests/macos-signature.spec.ts
++++ b/apps/desktop/tests/macos-signature.spec.ts
+@@ -52,6 +52,7 @@ describe('desktop macOS release signature', () => {
+     expect(config.protocols).toEqual([{ name: 'DeepSeek Harness', schemes: ['dsh'] }])
+     expect(portablePath(config.directories.output)).toContain('/.desktop-build/targets/mac-arm64/artifacts')
+     expect(config.mac.extendInfo.NSMicrophoneUsageDescription).toContain('microphone')
++    expect(config.mac.extendInfo.NSScreenCaptureUsageDescription).toContain('screen')
+     expect(config.mac.extendInfo.CFBundleLocalizations).toEqual(SHIPPED_LOCALE_IDS.map(id => id === 'zh' ? 'zh_CN' : id))
+     expect(config.mac.entitlementsInherit).toBe(config.mac.entitlements)
+     const entitlements = readFileSync(config.mac.entitlements, 'utf8')
+diff --git a/apps/desktop/tests/microphone-permissions.spec.ts b/apps/desktop/tests/microphone-permissions.spec.ts
+index 200a980f..dd3900fc 100644
+--- a/apps/desktop/tests/microphone-permissions.spec.ts
++++ b/apps/desktop/tests/microphone-permissions.spec.ts
+@@ -53,13 +53,30 @@ it('requests macOS microphone access and reports operating-system rejection', as
+   access.askForMediaAccess.mockRejectedValueOnce(new Error('permission denied'))
+   f.request(f.primary, 'media', done, details)
+   await vi.waitFor(() => { expect(done).toHaveBeenLastCalledWith(false) })
+-  for (const denied of [{ ...details, mediaTypes: ['audio', 'video'] }, { ...details, mediaTypes: [] },
++  for (const denied of [{ ...details, mediaTypes: ['audio', 'video'] },
+     { ...details, isMainFrame: false }, { isMainFrame: true, requestingUrl: 'dsh-app://app/' }]) {
+     f.request(f.primary, 'media', done, denied); expect(done).toHaveBeenLastCalledWith(false)
+   }
+   f.request(f.primary, 'clipboard-sanitized-write', done, details)
+   expect(done).toHaveBeenLastCalledWith(true)
+ })
++it('allows display capture from the owned main frame only', () => {
++  const f = fixture(), done = vi.fn()
++  const display = { isMainFrame: true, requestingUrl: 'dsh-app://app/', mediaTypes: [] }
++  f.request(f.primary, 'media', done, display)
++  expect(done).toHaveBeenLastCalledWith(true)
++  expect(access.askForMediaAccess).not.toHaveBeenCalled()
++  f.request(f.primary, 'display-capture', done, { isMainFrame: true, requestingUrl: 'dsh-app://app/' })
++  expect(done).toHaveBeenLastCalledWith(true)
++  for (const denied of [{ ...display, isMainFrame: false }, { ...display, requestingUrl: 'https://example.com/' }]) {
++    f.request(f.primary, 'media', done, denied)
++    expect(done).toHaveBeenLastCalledWith(false)
++  }
++  f.request({} as WebContents, 'display-capture', done, { isMainFrame: true, requestingUrl: 'dsh-app://app/' })
++  expect(done).toHaveBeenLastCalledWith(false)
++  expect(f.check(f.primary, 'display-capture', 'dsh-app://app', { isMainFrame: true })).toBe(true)
++  expect(f.check(null, 'display-capture', 'dsh-app://app', { isMainFrame: true })).toBe(false)
++})
+ it.each(['win32', 'linux'] as const)('leaves system authorization to Chromium on %s', (platform) => {
+   const f = fixture(platform), done = vi.fn()
+   expect(f.check(f.primary, 'media', 'dsh-app://app', { isMainFrame: true, mediaType: 'audio' })).toBe(true)

@@ -1,6 +1,6 @@
 {
   "name": "@pandzay/deep-dive",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": false,
   "type": "module",
   "description": "Deep Dive: voice-first Computer Use for DeepSeek Harness.",
